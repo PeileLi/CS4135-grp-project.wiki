@@ -6,13 +6,18 @@ CS4135 Group Project Wiki
 
 ## Project Overview
 
-| Project Name | Delivery System |
-|-------------|----------------------|
-| Course | CS4135 |
-| Semester | Semester 2, 2025-2026 |
+**Course:** CS4135 SOFTWARE ARCHITECTURES
 
-### Project Description
-> A online delivery web application that enables users to browse Products, place orders, and track deliveries. The system includes user authentication, store management, shopping cart functionality, order processing, and real-time order tracking.
+### Delivery System
+
+A online delivery platform built with React and Spring Boot. 
+
+**Key Features:**
+- 🛒 Product browsing and shopping cart
+- 👤 User authentication and authorization
+- 🏪 Store management
+- 📦 Order processing and tracking
+- 🚚 Real-time delivery status updates
 
 ---
 
