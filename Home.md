@@ -105,8 +105,8 @@ npm run dev
 
 ## Documentation
 
-- [[Frontend-Doc|Frontend Documentation]]
-- [[Backend-Doc|Backend Documentation]]
+- [Frontend Documentation](https://github.com/PeileLi/CS4135-grp-project/wiki/Frontend-Doc)
+- [Backend Documentation](https://github.com/PeileLi/CS4135-grp-project/wiki/Backend-Doc)
 
 ---
 
