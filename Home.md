@@ -151,5 +151,3 @@ npm run dev
    - `frontend` - Frontend development branch
 
 ---
-
-*Last updated: February 11, 2026*
