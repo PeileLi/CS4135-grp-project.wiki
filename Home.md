@@ -8,9 +8,9 @@ CS4135 Group Project Wiki
 
 **Course:** CS4135 SOFTWARE ARCHITECTURES
 
-### Delivery System
+### Order & Delivery System
 
-A online delivery platform built with React and Spring Boot. 
+A online order and delivery system development with React and Spring Boot. 
 
 **Key Features:**
 - 🛒 Product browsing and shopping cart
@@ -34,8 +34,8 @@ A online delivery platform built with React and Spring Boot.
 ## Tech Stack
 
 ### Frontend
-- **Framework**: React 19
-- **Build Tool**: Vite 7
+- **Framework**: React
+- **Build Tool**: Vite
 - **Linting**: ESLint
 - **Port**: 5173
 
