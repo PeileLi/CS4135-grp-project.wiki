@@ -8,9 +8,9 @@ CS4135 Group Project Wiki
 
 **Course:** CS4135 SOFTWARE ARCHITECTURES
 
-### Order & Delivery System
+### Food Order & Delivery System
 
-A online order and delivery system development with React and Spring Boot. 
+A online food order and delivery system development with React and Spring Boot. 
 
 **Key Features:**
 - 🛒 Product browsing and shopping cart
@@ -23,11 +23,11 @@ A online order and delivery system development with React and Spring Boot.
 
 ## Team Members
 
-| # | First name | Surname | Student ID | Role |
-|:-----:|:----|:----|:----:|:----:|
-| 1 | Peile | Li | 22305319 |  |
-| 2 | Tianxing | Fan |  |  |
-| 3 | Hongtao | Zhu |  |  |
+| # | Name | Student ID | Role | Description |
+|:-:|:-----|:----------:|:-----|:------------|
+| 1 | Peile Li | 22305319 | Project Manager | System Architecture / Database / Project Integration |
+| 2 | Tianxing Fan | 20100035 | Frontend Dev  | UI / Interaction / Front-end Logic |
+| 3 | Hongtao Zhu | 20282958 | Backend Dev | Backend Logic / Core Function Modules & Testing |
 
 ---
 
@@ -56,19 +56,19 @@ A online order and delivery system development with React and Spring Boot.
 
 ```
 CS4135-grp-project/
-├── docker-compose.yaml     # Docker orchestration config
-├── README.md               # Project documentation
-├── backend/                # Backend service
+├── docker-compose.yaml       # Docker orchestration config
+├── README.md                 # Project documentation
+├── backend/                  # Backend service
 │   ├── Dockerfile
-│   ├── pom.xml            # Maven configuration
+│   ├── pom.xml               # Maven configuration
 │   └── src/
-│       ├── main/java/     # Main source code
-│       └── test/java/     # Test code
-├── frontend/              # Frontend service
+│       ├── main/java/        # Main source code
+│       └── test/java/        # Test code
+├── frontend/                 # Frontend service
 │   ├── Dockerfile
-│   ├── package.json       # npm configuration
-│   └── src/               # Source code
-└── docs/                  # Project documentation
+│   ├── package.json          # npm configuration
+│   └── src/                  # Source code
+└── docs/                     # Project documentation
 ```
 
 ---
