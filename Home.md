@@ -11,13 +11,16 @@ CS4135 Group Project Wiki
 ### Food Order & Delivery System
 
 A online food order and delivery system development with React and Spring Boot. 
+This project implements a distributed online food order & delivery system designed to simulate real-world interactions between customers, restaurants, delivery agents, and payment services.
+Online food delivery system typically involve multiple independent participants operating simultaneously. Payment providers, restaurant and delivery drivers function as separate systems rather than as a single tightly integrated application. Due to this inherent separation of responsibilities, the domain is particularly suitable for studying distributed architecture and asynchronous coordination between services.
+The system aims to demonstrate modern distributed system principles, including microservice-based architecture, event-driven communication, and the Saga pattern for managing distributed transactions.
 
 **Key Features:**
-- 🛒 Product browsing and shopping cart
-- 👤 User authentication and authorization
-- 🏪 Store management
-- 📦 Order processing and tracking
-- 🚚 Real-time delivery status updates
+- Menu browsing and shopping cart
+- User authentication and authorization
+- Restaurant management
+- Order processing and tracking
+- Real-time delivery status updates
 
 ---
 
@@ -28,6 +31,17 @@ A online food order and delivery system development with React and Spring Boot.
 | 1 | Peile Li | 22305319 | Project Manager | System Architecture / Database / Project Integration |
 | 2 | Tianxing Fan | 20100035 | Frontend Dev  | UI / Interaction / Front-end Logic |
 | 3 | Hongtao Zhu | 20282958 | Backend Dev | Backend Logic / Core Function Modules & Testing |
+
+### Role Responsibilities
+
+**Peile Li – Project Manager**  
+Primarily responsible for overall project coordination, system planning, task allocation, and component integration. Participates in front-end and back-end integration as well as database design to ensure consistency among system modules.
+
+**Tianxing Fan – Frontend Developer**  
+Primarily responsible for frontend development, including user interface design and interactive page implementation. Focuses on building the React-based interface while also collaborating on feature integration and testing.
+
+**Hongtao Zhu – Backend Developer**  
+Primarily responsible for backend development, including service logic implementation, core functionality, and system testing. Focuses on implementing business logic while working closely with other members to ensure smooth integration.
 
 ---
 
