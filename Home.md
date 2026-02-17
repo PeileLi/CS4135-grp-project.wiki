@@ -133,8 +133,8 @@ npm run dev
 
 | Week | Task | Deadline | Status |
 |:----:|------|:--------:|:------:|
-| 2-3 | Project Setup | 13/02/2026 | 🔄 |
-| 4-5 | Requirements and UML documentation | 27/02/2026 | ⬜ |
+| 2-3 | Project Setup | 13/02/2026 | ✅ |
+| 4-5 | Requirements and UML documentation | 27/02/2026 | 🔄 |
 | 6-10 | Strategic architecture development | 10/04/2026 | ⬜ |
 | 10-12 | Evaluation and Peer review | 24/04/2026 | ⬜ |
 | 13-14 | Deployment and documentation | 08/05/2026 | ⬜ |
