@@ -2,12 +2,14 @@
 
 ## Overview
 
-The Food Order & Delivery System follows a **microservice-based architecture**, where each business domain is encapsulated as an independent service. Services communicate asynchronously via a message broker (RabbitMQ) and synchronously through RESTful APIs when necessary.
+The Food Order & Delivery System follows a **microservice-based architecture**, where each business domain is encapsulated as an independent service running in its own Docker container. Services are registered with **Eureka Server** for service discovery and are accessed through a unified **Spring Cloud Gateway** (API Gateway). Asynchronous communication is supported via **RabbitMQ** as the message broker.
 
 This architecture promotes:
 - **Loose coupling** between services
 - **Independent deployment** and scaling
 - **Fault isolation** across domains
+- **Dynamic service discovery** via Eureka
+- **Centralized routing** via API Gateway
 - **Event-driven communication** via the Saga pattern
 
 ---
@@ -15,71 +17,124 @@ This architecture promotes:
 ## High-Level Architecture Diagram
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                        CLIENT LAYER                             │
-│                                                                 │
-│    ┌──────────────────────────────────────────────────────┐     │
-│    │             React Frontend (Vite)                    │     │
-│    │              Port: 5173 / Nginx                      │     │
-│    └──────────────────┬───────────────────────────────────┘     │
-│                       │  HTTP / REST API                        │
-└───────────────────────┼─────────────────────────────────────────┘
-                        │
-┌───────────────────────┼─────────────────────────────────────────┐
-│                 API GATEWAY / BACKEND LAYER                     │
-│                       │                                         │
-│    ┌──────────────────▼───────────────────────────────────┐     │
-│    │          Spring Boot Backend (Port: 8080)            │     │
-│    │                                                      │     │
-│    │  ┌─────────────┐ ┌─────────────┐ ┌───────────────┐   │     │
-│    │  │ User Service│ │Order Service│ │Restaurant Svc │   │     │
-│    │  └─────────────┘ └─────────────┘ └───────────────┘   │     │
-│    │  ┌─────────────┐ ┌─────────────┐ ┌───────────────┐   │     │
-│    │  │Payment Svc  │ │Delivery Svc │ │Notification   │   │     │
-│    │  └─────────────┘ └─────────────┘ │   Service     │   │     │
-│    │                                  └───────────────┘   │     │
-│    └──────┬──────────────────┬────────────────────────────┘     │
-│           │                  │                                  │
-└───────────┼──────────────────┼──────────────────────────────────┘
-            │                  │
-┌───────────┼──────────────────┼──────────────────────────────────┐
-│     DATA & MESSAGING LAYER   │                                  │
-│           │                  │                                  │
-│    ┌──────▼──────┐    ┌──────▼──────┐                           │
-│    │ PostgreSQL  │    │  RabbitMQ   │                           │
-│    │  Port: 5432 │    │ Port: 5672  │                           │
-│    │             │    │ Mgmt: 15672 │                           │
-│    └─────────────┘    └─────────────┘                           │
-│                                                                 │
-└─────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+│                          CLIENT LAYER                               │
+│                                                                     │
+│    ┌──────────────────────────────────────────────────────────┐     │
+│    │          React 19 Frontend (Vite + Tailwind CSS)         │     │
+│    │            Port: 5173 / Nginx (Production)               │     │
+│    └──────────────────────┬───────────────────────────────────┘     │
+│                           │  /api/*                                 │
+└───────────────────────────┼─────────────────────────────────────────┘
+                            │
+┌───────────────────────────┼─────────────────────────────────────────┐
+│                  API GATEWAY LAYER                                  │
+│                           │                                         │
+│    ┌──────────────────────▼───────────────────────────────────┐     │
+│    │      Spring Cloud Gateway (api-gateway, Port: 8080)      │     │
+│    │                                                          │     │
+│    │  Route: /api/auth/**        → lb://user-service          │     │
+│    │  Route: /api/users/**       → lb://user-service          │     │
+│    │  Route: /api/restaurants/** → lb://restaurant-service    │     │
+│    │  Route: /api/orders/**      → lb://order-service         │     │
+│    │  Route: /api/payments/**    → lb://payment-service       │     │
+│    │  Route: /api/deliveries/**  → lb://delivery-service      │     │
+│    └──────────┬──────────────────────────────┬────────────────┘     │
+│               │  Service Discovery (lb://)    │                     │
+└───────────────┼──────────────────────────────┼──────────────────────┘
+                │                              │
+┌───────────────┼──────────────────────────────┼──────────────────────┐
+│          SERVICE DISCOVERY LAYER             │                      │
+│               │                              │                      │
+│    ┌──────────▼──────────────────────────────▼────────────────┐     │
+│    │          Eureka Server (Port: 8761)                      │     │
+│    │          All services register here                      │     │
+│    └──────────┬──────────────────────────────┬────────────────┘     │
+│               │                              │                      │
+└───────────────┼──────────────────────────────┼──────────────────────┘
+                │                              │
+┌───────────────┼──────────────────────────────┼──────────────────────┐
+│          MICROSERVICES LAYER                                        │
+│               │                              │                      │
+│  ┌────────────▼──────┐  ┌───────────────┐  ┌▼───────────────┐       │
+│  │  User Service     │  │  Restaurant   │  │ Order Service  │       │
+│  │  Port: 8081       │  │  Service      │  │ Port: 8083     │       │
+│  │                   │  │  Port: 8082   │  │                │       │
+│  └───────────────────┘  └───────────────┘  └────────────────┘       │
+│                                                                     │
+│  ┌───────────────────┐  ┌───────────────┐  ┌────────────────┐       │
+│  │ Payment Service   │  │  Delivery     │  │ Notification   │       │
+│  │ Port: 8084        │  │  Service      │  │ Service        │       │
+│  │                   │  │  Port: 8085   │  │ Port: 8086     │       │
+│  └────────┬──────────┘  └───────┬───────┘  └────────────────┘       │
+│           │                     │                                   │
+└───────────┼─────────────────────┼───────────────────────────────────┘
+            │                     │
+┌───────────┼─────────────────────┼────────────────────────────────────┐
+│      DATA & MESSAGING LAYER     │                                    │
+│           │                     │                                    │
+│    ┌──────▼──────┐       ┌──────▼──────┐                             │
+│    │ PostgreSQL  │       │  RabbitMQ   │                             │
+│    │ Port: 5432  │       │ Port: 5672  │                             │
+│    │             │       │ Mgmt: 15672 │                             │
+│    └─────────────┘       └─────────────┘                             │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
 ## Service Decomposition
 
-The system is decomposed into the following microservices / modules:
+The system is decomposed into the following microservices, each deployed as an independent Docker container:
 
-| Service | Responsibility | Key Entities |
-|:--------|:---------------|:-------------|
-| **User Service** | Registration, login, authentication (JWT), user profile management | User, Role, Address |
-| **Restaurant Service** | Restaurant CRUD, menu management, availability control | Restaurant, Menu, MenuItem |
-| **Order Service** | Order creation, status tracking, order lifecycle management | Order, OrderItem, OrderStatus |
-| **Payment Service** | Payment processing, refund handling, transaction records | Payment, Transaction |
-| **Delivery Service** | Driver assignment, real-time location tracking, delivery status | Delivery, Driver, DeliveryStatus |
-| **Notification Service** | Push notifications, email/SMS alerts for order updates | Notification, NotificationType |
+### Infrastructure Services
+
+| Service | Port | Responsibility |
+|:--------|:-----|:---------------|
+| **Eureka Server** | 8761 | Service registry and discovery; all microservices register here on startup |
+| **API Gateway** | 8080 | Centralized entry point; routes requests to services via Eureka load balancing (`lb://`); handles CORS |
+
+### Business Services
+
+| Service | Port | Responsibility | Key Entities |
+|:--------|:-----|:---------------|:-------------|
+| **User Service** | 8081 | Registration, login, JWT authentication, user profile management | User, Role, Address |
+| **Restaurant Service** | 8082 | Restaurant CRUD, menu management, availability control | Restaurant, Menu, MenuItem |
+| **Order Service** | 8083 | Order creation, status tracking, order lifecycle management | Order, OrderItem, OrderStatus |
+| **Payment Service** | 8084 | Payment processing, refund handling, transaction records | Payment, Transaction |
+| **Delivery Service** | 8085 | Driver assignment, real-time location tracking, delivery status | Delivery, Driver, DeliveryStatus |
+| **Notification Service** | 8086 | Push notifications, email/SMS alerts for order updates (internal only, not exposed via Gateway) | Notification, NotificationType |
 
 ---
 
 ## Communication Patterns
 
-### Synchronous (REST API)
-Used for direct request-response interactions:
-- Frontend ↔ Backend API calls
-- Service-to-service queries requiring immediate response
+### Service Discovery (Eureka)
+All microservices register with the Eureka Server on startup. The API Gateway uses Eureka to resolve service instances dynamically via `lb://` (load-balanced) URIs, enabling:
+- Automatic service registration and deregistration
+- Client-side load balancing
+- No hardcoded service URLs
+
+### Synchronous (REST API via Gateway)
+All external requests flow through the API Gateway:
+```
+Frontend → Nginx (/api proxy) → API Gateway (8080) → lb://target-service → Service Instance
+```
+
+### API Gateway Routing
+
+| Path Pattern | Target Service |
+|:-------------|:---------------|
+| `/api/auth/**` | `lb://user-service` |
+| `/api/users/**` | `lb://user-service` |
+| `/api/restaurants/**` | `lb://restaurant-service` |
+| `/api/orders/**` | `lb://order-service` |
+| `/api/payments/**` | `lb://payment-service` |
+| `/api/deliveries/**` | `lb://delivery-service` |
 
 ### Asynchronous (RabbitMQ)
-Used for event-driven, eventually-consistent operations:
+RabbitMQ is provisioned as infrastructure for event-driven, eventually-consistent operations:
 - Order placement → Payment processing → Restaurant notification
 - Delivery status updates → Order status sync
 - Notification triggers
@@ -124,15 +179,17 @@ The system employs the **Choreography-based Saga** pattern to maintain data cons
 ## Data Architecture
 
 ### Database Strategy
-Each service logically owns its data within a shared PostgreSQL instance (single-database, schema-per-service approach for simplicity in this academic project).
+Each service logically owns its data within a shared PostgreSQL instance (single-database approach for simplicity in this academic project). All database-backed services connect to the same PostgreSQL instance (`cs4135db`) with `spring.jpa.hibernate.ddl-auto: update` for automatic schema management.
 
-| Schema | Owner Service | Key Tables |
-|:-------|:-------------|:-----------|
-| `users` | User Service | users, roles, addresses |
-| `restaurants` | Restaurant Service | restaurants, menus, menu_items |
-| `orders` | Order Service | orders, order_items |
-| `payments` | Payment Service | payments, transactions |
-| `deliveries` | Delivery Service | deliveries, drivers |
+| Owner Service | Key Tables |
+|:-------------|:-----------|
+| User Service | users, roles, addresses |
+| Restaurant Service | restaurants, menus, menu_items |
+| Order Service | orders, order_items |
+| Payment Service | payments, transactions |
+| Delivery Service | deliveries, drivers |
+
+> **Note:** Notification Service does not use a database.
 
 ### Entity Relationship Overview
 
@@ -150,44 +207,127 @@ User ──< Order >── Restaurant
 
 ## Infrastructure & Deployment
 
+### Technology Stack
+
+| Layer | Technology | Version |
+|:------|:-----------|:--------|
+| Frontend | React + Vite + Tailwind CSS | React 19, Vite 7, Tailwind 3.4 |
+| API Gateway | Spring Cloud Gateway | Spring Boot (Java 21) |
+| Backend Services | Spring Boot | Java 21 |
+| Service Discovery | Netflix Eureka | Spring Cloud |
+| Build Tool | Maven | Multi-module project |
+| Database | PostgreSQL | 15 |
+| Message Broker | RabbitMQ | 3  |
+| Containerization | Docker + Docker Compose | Multi-stage builds |
+
 ### Docker Compose Services
 
-| Service | Image | Port(s) | Purpose |
-|:--------|:------|:--------|:--------|
-| `backend` | Custom (Dockerfile) | 8080 | Spring Boot application |
-| `frontend` | Custom (Dockerfile) | 5173 | React app via Nginx |
+| Service | Image / Build | Port(s) | Purpose |
+|:--------|:-------------|:--------|:--------|
+| `eureka-server` | Custom (Dockerfile) | 8761 | Service discovery registry |
+| `api-gateway` | Custom (Dockerfile) | 8080 | Centralized API routing & CORS |
+| `user-service` | Custom (Dockerfile) | (internal) | User management & authentication |
+| `restaurant-service` | Custom (Dockerfile) | (internal) | Restaurant & menu management |
+| `order-service` | Custom (Dockerfile) | (internal) | Order lifecycle management |
+| `payment-service` | Custom (Dockerfile) | (internal) | Payment processing |
+| `delivery-service` | Custom (Dockerfile) | (internal) | Delivery & driver management |
+| `notification-service` | Custom (Dockerfile) | (internal) | Notification dispatch |
+| `frontend` | Custom (Dockerfile) | 5173 | React SPA via Nginx |
 | `postgres` | postgres:15-alpine | 5432 | Relational database |
 | `rabbitmq` | rabbitmq:3-management-alpine | 5672 / 15672 | Message broker |
 
+### Docker Build Strategy
+All backend services use identical multi-stage Dockerfiles:
+1. **Build stage:** `maven:3-eclipse-temurin-21` — compiles the specific module with `mvn package -pl <service> -am`
+2. **Runtime stage:** `eclipse-temurin:21-jre` — runs the JAR with `java -jar app.jar`
+
+Frontend uses a multi-stage build:
+1. **Build stage:** `node:24-alpine` — runs `npm ci && npm run build`
+2. **Runtime stage:** `nginx:alpine` — serves static files with custom `nginx.conf`
+
 ### Network
-All services are connected via a Docker bridge network (`cs4135-network`) for internal communication.
+All services are connected via a Docker bridge network (`cs4135-network`) for internal communication. Only the following ports are exposed to the host:
+- API Gateway: `8080`
+- Frontend (Nginx): `5173`
+- Eureka Dashboard: `8761`
+- PostgreSQL: `5432`
+- RabbitMQ Management: `15672`
+
+### Startup Dependencies
+
+```
+postgres ────┐
+             ├──► user-service ───────┐
+             ├──► restaurant-service  │
+             ├──► order-service       ├──► (ready)
+             ├──► payment-service     │
+             └──► delivery-service   ─┘
+                                      
+eureka-server ──► api-gateway
+              ──► all microservices
+              ──► notification-service
+
+api-gateway ──► frontend (depends_on)
+```
 
 ### Environment Variables
-Configuration is externalized via `.env` file:
+Configuration is externalized via `.env` file and Docker Compose environment blocks:
 
 | Variable | Description |
 |:---------|:------------|
-| `BACKEND_PORT` | Backend exposed port |
-| `FRONTEND_PORT` | Frontend exposed port |
+| `EUREKA_PORT` | Eureka Server exposed port (default: 8761) |
+| `GATEWAY_PORT` | API Gateway exposed port (default: 8080) |
+| `FRONTEND_PORT` | Frontend exposed port (default: 5173) |
+| `EUREKA_URL` | Eureka registry URL for service registration |
+| `CORS_ALLOWED_ORIGINS` | Allowed origins for CORS (default: http://localhost:5173) |
 | `SPRING_DATASOURCE_URL` | PostgreSQL JDBC URL |
 | `SPRING_DATASOURCE_USERNAME` | DB username |
 | `SPRING_DATASOURCE_PASSWORD` | DB password |
-| `SPRING_RABBITMQ_HOST` | RabbitMQ hostname |
-| `JWT_SECRET` | JWT signing secret |
-| `POSTGRES_USER` | PostgreSQL user |
-| `POSTGRES_PASSWORD` | PostgreSQL password |
-| `POSTGRES_DB` | PostgreSQL database name |
+| `JWT_SECRET` | JWT signing secret (User Service) |
+| `POSTGRES_USER` | PostgreSQL user (default: postgres) |
+| `POSTGRES_PASSWORD` | PostgreSQL password (default: postgres) |
+| `POSTGRES_DB` | PostgreSQL database name (default: cs4135db) |
+| `POSTGRES_PORT` | PostgreSQL exposed port (default: 5432) |
+| `RABBITMQ_PORT` | RabbitMQ exposed port (default: 5672) |
+| `RABBITMQ_MANAGEMENT_PORT` | RabbitMQ management UI port (default: 15672) |
+
+---
+
+## Frontend Architecture
+
+### Technology
+- **React 19** with **Vite 7** as the build tool
+- **Tailwind CSS** for styling
+- **React Router** for client-side routing
+- **Axios** for HTTP requests with JWT interceptor
+
+### API Communication
+- Base URL: `/api` (relative path)
+- **Development:** Vite dev server proxies `/api/*` to `http://localhost:8080` (API Gateway)
+- **Production:** Nginx proxies `/api` to `http://api-gateway:8080` (Docker internal)
+
+### Key Pages
+| Page | Role | Description |
+|:-----|:-----|:------------|
+| Home, Login, Register | All | Public pages |
+| Restaurants, Menu, Cart, Checkout | Customer | Ordering flow |
+| Orders | Customer | Order history & tracking |
+| Merchant | Restaurant Owner | Restaurant management |
+| Rider | Delivery Driver | Delivery management |
 
 ---
 
 ## Security Architecture
 
 ### Authentication & Authorization
-- **JWT (JSON Web Token)** based stateless authentication
+- **JWT (JSON Web Token)** based stateless authentication managed by User Service
 - Token issued on login, validated on each API request
+- Axios interceptor automatically attaches `Bearer` token from `localStorage`
+- Auto-redirect to `/login` on 401 Unauthorized responses
 - Role-based access control (RBAC): `CUSTOMER`, `RESTAURANT_OWNER`, `DELIVERY_DRIVER`, `ADMIN`
 
 ### API Security
-- All endpoints require valid JWT (except `/auth/**`)
-- CORS configured for frontend origin
+- All endpoints require valid JWT (except `/api/auth/**`)
+- CORS configured at API Gateway level for frontend origin
 - Password hashing with BCrypt
+- Nginx security headers: `X-Frame-Options`, `X-Content-Type-Options`, `X-XSS-Protection`
