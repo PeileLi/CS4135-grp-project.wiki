@@ -54,7 +54,7 @@ Primarily responsible for backend development, including service logic implement
 - **Port**: 5173
 
 ### Backend
-- **Framework**: Spring Boot 3.5.10
+- **Framework**: Spring Boot 3.5.x 
 - **Language**: Java 21
 - **ORM**: Spring Data JPA
 - **Database**: PostgreSQL
@@ -70,19 +70,21 @@ Primarily responsible for backend development, including service logic implement
 
 ```
 CS4135-grp-project/
-├── docker-compose.yaml       # Docker orchestration config
-├── README.md                 # Project documentation
-├── backend/                  # Backend service
-│   ├── Dockerfile
-│   ├── pom.xml               # Maven configuration
-│   └── src/
-│       ├── main/java/        # Main source code
-│       └── test/java/        # Test code
-├── frontend/                 # Frontend service
-│   ├── Dockerfile
-│   ├── package.json          # npm configuration
-│   └── src/                  # Source code
-└── docs/                     # Project documentation
+├── docker-compose.yaml       # Postgres, RabbitMQ, Eureka, gateway, services, frontend
+├── README.md
+├── backend/                  # Maven multi-module (microservices)
+│   ├── pom.xml               # Parent POM: common, eureka-server, api-gateway, *-service
+│   ├── common/
+│   ├── eureka-server/
+│   ├── api-gateway/
+│   ├── user-service/
+│   ├── restaurant-service/
+│   ├── order-service/
+│   ├── payment-service/
+│   ├── delivery-service/
+│   └── notification-service/
+├── frontend/                 # React + Vite
+└── docs/                     # Assignments & documentation
 ```
 
 ---
@@ -124,6 +126,7 @@ npm run dev
 
 ## Documentation
 
+- [System Architecture](https://github.com/PeileLi/CS4135-grp-project/wiki/System-Architecture)
 - [Frontend Documentation](https://github.com/PeileLi/CS4135-grp-project/wiki/Frontend-Doc)
 - [Backend Documentation](https://github.com/PeileLi/CS4135-grp-project/wiki/Backend-Doc)
 
@@ -134,8 +137,8 @@ npm run dev
 | Week | Task | Deadline | Status |
 |:----:|------|:--------:|:------:|
 | 2-3 | Project Setup | 13/02/2026 | ✅ |
-| 4-5 | Requirements and UML documentation | 27/02/2026 | 🔄 |
-| 6-10 | Strategic architecture development | 10/04/2026 | ⬜ |
+| 4-5 | Requirements and UML documentation | 27/02/2026 | ✅ |
+| 6-10 | Strategic architecture development | 10/04/2026 | 🔄 |
 | 10-12 | Evaluation and Peer review | 24/04/2026 | ⬜ |
 | 13-14 | Deployment and documentation | 08/05/2026 | ⬜ |
 

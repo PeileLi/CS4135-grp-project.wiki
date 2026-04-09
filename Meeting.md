@@ -1,6 +1,6 @@
 # Event Storming Session
 
-**Date:** April 8
+**Date:** 4th March
 **Participants:** Peile Li, Tianxing Fan, Hongtao Zhu
 **Platform:** Miro
 
