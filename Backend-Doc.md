@@ -72,9 +72,11 @@ backend/
 │   ├── Dockerfile
 │   ├── pom.xml
 │   └── src/main/java/com/example/gateway/
-│       └── GatewayApplication.java               @EnableDiscoveryClient
+│       ├── GatewayApplication.java               @EnableDiscoveryClient
+│       ├── config/       RateLimiterConfig, CircuitBreakerConfig
+│       └── fallback/     FallbackController
 │
-├── user-service/                    # User & Auth (Port: 8081)
+├── user-service/                    # Identity & Access Context (Port: 8081)
 │   ├── Dockerfile
 │   ├── pom.xml
 │   └── src/main/java/com/example/userservice/
@@ -89,7 +91,7 @@ backend/
 │       └── exception/    GlobalExceptionHandler, UserNotFoundException,
 │                         InvalidPasswordException, DuplicateEmailException
 │
-├── restaurant-service/              # Restaurant & Menu (Port: 8082)
+├── restaurant-service/              # Restaurant Context (Port: 8082)
 │   ├── Dockerfile
 │   ├── pom.xml
 │   └── src/main/java/com/example/restaurantservice/
@@ -98,38 +100,48 @@ backend/
 │       ├── repository/   RestaurantRepository, MenuItemRepository
 │       └── model/        Restaurant, MenuItem
 │
-├── order-service/                   # Order Management (Port: 8083)
+├── order-service/                   # Order Context (Port: 8083)
 │   ├── Dockerfile
 │   ├── pom.xml
 │   └── src/main/java/com/example/orderservice/
 │       ├── controller/   OrderController
 │       ├── service/      OrderService
 │       ├── repository/   OrderRepository
-│       └── model/        Order, OrderItem, OrderStatus
+│       ├── model/        Order, OrderItem, OrderStatus, Rating, Discount
+│       ├── messaging/    OrderEventProducer, OrderEventConsumer (ACL)
+│       └── config/       RabbitMQConfig
 │
-├── payment-service/                 # Payment (Port: 8084)
+├── payment-service/                 # Payment Context (Port: 8084)
 │   ├── Dockerfile
 │   ├── pom.xml
 │   └── src/main/java/com/example/paymentservice/
 │       ├── controller/   PaymentController
 │       ├── service/      PaymentService
 │       ├── repository/   PaymentRepository
-│       └── model/        Payment, PaymentStatus
+│       ├── model/        Payment, PaymentStatus
+│       ├── messaging/    PaymentEventProducer, PaymentEventConsumer
+│       └── config/       RabbitMQConfig
 │
-├── delivery-service/                # Delivery (Port: 8085)
+├── delivery-service/                # Delivery Context (Port: 8085)
 │   ├── Dockerfile
 │   ├── pom.xml
 │   └── src/main/java/com/example/deliveryservice/
 │       ├── controller/   DeliveryController
 │       ├── service/      DeliveryService
 │       ├── repository/   DeliveryRepository, DriverRepository
-│       └── model/        Delivery, Driver, DeliveryStatus
+│       ├── model/        Delivery, Driver, DeliveryStatus
+│       ├── messaging/    DeliveryEventProducer, DeliveryEventConsumer
+│       └── config/       RabbitMQConfig
 │
-├── notification-service/            # Notification (Port: 8086)
+├── notification-service/            # Notification Context (Port: 8086)
 │   ├── Dockerfile
 │   ├── pom.xml
 │   └── src/main/java/com/example/notificationservice/
-│       └── service/      NotificationService
+│       ├── model/        Notification, NotificationType
+│       ├── repository/   NotificationRepository
+│       ├── service/      NotificationService
+│       ├── messaging/    NotificationEventConsumer (ACL)
+│       └── config/       RabbitMQConfig
 │
 └── common/                          # Shared Library
     ├── pom.xml
@@ -138,7 +150,7 @@ backend/
         └── exception/    BaseException, ErrorResponse
 ```
 
-> Each service follows the same layered pattern: **Controller → Service → Repository → Model**, with its own `Dockerfile`, `pom.xml`, and `application.yml`.
+> Each service follows the same layered pattern: **Controller → Service → Repository → Model**, with dedicated `messaging/` and `config/` packages for event-driven communication via RabbitMQ.
 
 ---
 
@@ -194,13 +206,94 @@ backend/
 
 ### Notification Service
 - No REST controller; not exposed via API Gateway
-- `NotificationService` has `sendOrderConfirmation()`, `sendPaymentConfirmation()`, `sendDeliveryUpdate()` — currently log-only
-- No messaging integration (RabbitMQ not connected)
+- `NotificationEventConsumer` subscribes to all upstream events and translates `OrderEvent`, `PaymentEvent`, and `DeliveryEvent` into `NotificationType` values before creating `Notification` records
+- Manages `Notification` entities in PostgreSQL (`NotificationRepository`)
+- `NotificationService` exposes methods: `notifyOrderPlaced()`, `notifyPaymentResult()`, `notifyDeliveryUpdate()`, `notifyOrderStatusChange()`
 
 ### Common Module
-- Shared event DTOs: `OrderEvent`, `PaymentEvent`, `DeliveryEvent` — defined for future event-driven messaging
+- Shared event DTOs: `OrderEvent`, `PaymentEvent`, `DeliveryEvent` — consumed by all services as the shared event vocabulary
 - `BaseException` (RuntimeException with error code) and `ErrorResponse` DTO
-- Currently not actively used by other services (services define their own exceptions)
+
+---
+
+## Event-Driven Messaging (RabbitMQ)
+
+All asynchronous inter-service communication uses RabbitMQ with a single topic exchange: `cs4135.exchange`.
+
+### Event Schemas (defined in `common` module)
+
+```java
+// OrderEvent — published by Order Service on order.created
+public class OrderEvent {
+    Long orderId;
+    Long userId;
+    Long restaurantId;
+    BigDecimal totalAmount;
+    String deliveryAddress;
+}
+
+// PaymentEvent — published by Payment Service on payment.completed / payment.failed
+public class PaymentEvent {
+    Long paymentId;
+    Long orderId;
+    Long userId;
+    BigDecimal amount;
+    String status;   // "COMPLETED" or "FAILED"
+    String reason;   // populated on failure
+}
+
+// DeliveryEvent — published by Delivery Service on delivery.updated
+public class DeliveryEvent {
+    Long deliveryId;
+    Long orderId;
+    Long userId;
+    String status;   // "ASSIGNED", "PICKED_UP", "DELIVERED", "CANCELLED"
+    String driverName;
+}
+```
+
+### Routing Keys
+
+| Routing Key | Publisher | Consumers |
+|:------------|:----------|:----------|
+| `order.created` | Order Service | Payment, Delivery, Notification |
+| `payment.completed` | Payment Service | Order (ACL), Notification |
+| `payment.failed` | Payment Service | Order (ACL), Notification |
+| `delivery.updated` | Delivery Service | Order (ACL), Notification |
+
+### RabbitMQ Configuration (shared pattern)
+
+```yaml
+spring:
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: 5672
+    username: guest
+    password: guest
+```
+
+```java
+@Configuration
+public class RabbitMQConfig {
+    public static final String EXCHANGE = "cs4135.exchange";
+    public static final String ORDER_QUEUE = "order.queue";
+
+    @Bean
+    public TopicExchange exchange() {
+        return new TopicExchange(EXCHANGE);
+    }
+
+    @Bean
+    public Queue orderQueue() {
+        return new Queue(ORDER_QUEUE, true);
+    }
+
+    @Bean
+    public Binding binding(Queue orderQueue, TopicExchange exchange) {
+        return BindingBuilder.bind(orderQueue).to(exchange).with("order.created");
+    }
+}
+```
 
 ---
 

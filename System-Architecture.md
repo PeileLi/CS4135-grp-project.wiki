@@ -11,6 +11,7 @@ This architecture promotes:
 - **Dynamic service discovery** via Eureka
 - **Centralized routing** via API Gateway
 - **Event-driven communication** via the Saga pattern
+- **Resilience** via Circuit Breaker, Timeout, and Retry patterns
 
 ---
 
@@ -151,28 +152,123 @@ Order Placed ──► [RabbitMQ] ──► Payment Service
 
 ## Saga Pattern for Distributed Transactions
 
-The system employs the **Choreography-based Saga** pattern to maintain data consistency across services without distributed locks.
+The system employs the **Choreography-based Saga** pattern (via RabbitMQ) to maintain data consistency across services without distributed locks or a central orchestrator. Each service reacts to events and publishes its own events; no service calls another directly for state changes.
 
-### Order Creation Saga
+### RabbitMQ Exchange & Routing Keys
+
+All events are published to the `cs4135.exchange` topic exchange:
+
+| Routing Key | Published By | Consumed By |
+|:------------|:-------------|:------------|
+| `order.created` | Order Service | Payment, Delivery, Notification |
+| `payment.completed` | Payment Service | Order (ACL), Notification |
+| `payment.failed` | Payment Service | Order (ACL), Notification |
+| `delivery.updated` | Delivery Service | Order (ACL), Notification |
+
+### Order Lifecycle Saga
 
 ```
-1. Order Service     → Creates order (PENDING)
-2. Payment Service   → Processes payment
-   ├── Success       → Publish "PaymentCompleted"
-   └── Failure       → Publish "PaymentFailed" → Compensate Order
-3. Restaurant Service→ Confirms order
-   ├── Success       → Publish "OrderConfirmed"
-   └── Failure       → Publish "OrderRejected" → Compensate Payment & Order
-4. Delivery Service  → Assigns driver
-5. Notification      → Sends confirmation to customer
+1. Customer places order
+      └─► Order Service: Order created (PENDING) → publishes order.created
+               │
+               ├─► Payment Service: processes payment
+               │       ├── Success → publishes payment.completed
+               │       │       └─► Order ACL: Order → CONFIRMED
+               │       └── Failure → publishes payment.failed
+               │               └─► Order ACL: Order → CANCELLED
+               │
+               └─► Delivery Service: creates delivery record
+                       └─► Assigns driver → publishes delivery.updated (ASSIGNED)
+                               └─► Driver picks up → publishes delivery.updated (PICKED_UP)
+                                       └─► Order ACL: Order → DELIVERING
+                                               └─► Driver delivers → publishes delivery.updated (DELIVERED)
+                                                       └─► Order ACL: Order → DELIVERED
+```
+
+### Resilience: Message Queue Durability
+
+Because services communicate via RabbitMQ queues, if a service is temporarily unavailable, messages remain in the queue and are processed on recovery — no messages are lost.
+
+```
+1. Stop payment-service container
+2. Place a new order → Order created (PENDING)
+3. order.created message queued in RabbitMQ
+4. Restart payment-service → Message consumed; payment processed normally
 ```
 
 ### Compensating Transactions
+
 | Step Failure | Compensation Action |
 |:-------------|:-------------------|
-| Payment fails | Cancel order |
-| Restaurant rejects | Refund payment, cancel order |
-| Delivery unavailable | Notify customer, allow retry |
+| Payment fails | Order ACL cancels order (`payment.failed` → `OrderCancelled`) |
+| Delivery cancelled | Notify customer; driver reassignment if possible |
+| Delivery unavailable | Order stays `CONFIRMED`; retried when a driver becomes available |
+
+---
+
+## Resilience Patterns
+
+### Circuit Breaker (Resilience4j)
+
+The API Gateway applies Resilience4j circuit breaker filters to protect against downstream service failures. If a service exceeds the failure threshold, the circuit opens and requests are routed to a fallback endpoint.
+
+```yaml
+# API Gateway route with Circuit Breaker
+- id: order-service
+  uri: lb://order-service
+  predicates:
+    - Path=/api/orders/**
+  filters:
+    - name: CircuitBreaker
+      args:
+        name: orderServiceCircuitBreaker
+        fallbackUri: forward:/fallback/orders
+```
+
+**Resilience4j Configuration:**
+
+```yaml
+resilience4j:
+  circuitbreaker:
+    instances:
+      orderServiceCircuitBreaker:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+```
+
+The `FallbackController` returns a `503 Service Unavailable` with a user-friendly message when the circuit is open.
+
+### Timeout
+
+Spring Cloud Gateway applies global timeout settings to prevent hanging connections:
+
+```yaml
+spring:
+  cloud:
+    gateway:
+      httpclient:
+        connect-timeout: 3000
+        response-timeout: 10s
+```
+
+### Retry
+
+Retry logic is configured for transient failures on read operations:
+
+```yaml
+resilience4j:
+  retry:
+    instances:
+      orderServiceRetry:
+        maxAttempts: 3
+        waitDuration: 500ms
+        retryExceptions:
+          - java.io.IOException
+          - java.util.concurrent.TimeoutException
+```
 
 ---
 

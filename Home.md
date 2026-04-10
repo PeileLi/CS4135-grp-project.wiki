@@ -129,6 +129,7 @@ npm run dev
 - [System Architecture](https://github.com/PeileLi/CS4135-grp-project/wiki/System-Architecture)
 - [Frontend Documentation](https://github.com/PeileLi/CS4135-grp-project/wiki/Frontend-Doc)
 - [Backend Documentation](https://github.com/PeileLi/CS4135-grp-project/wiki/Backend-Doc)
+- [API Documentation](https://github.com/PeileLi/CS4135-grp-project/wiki/API-Doc)
 
 ---
 
